@@ -9,8 +9,8 @@
    what changed. Settings: an unsynced local edit wins, otherwise the cloud copy. History: union of records,
    so no workout is ever lost. */
 
-/* Set once, after the Firebase project exists. Empty = the family feature stays hidden. */
-const SYNC_DB = window.CHAIRFIT_DB || "";
+/* Firebase Realtime Database of the family project. Empty = the family feature stays hidden. */
+const SYNC_DB = window.CHAIRFIT_DB || "https://chair-fit-96134-default-rtdb.europe-west1.firebasedatabase.app";
 const MAX_PROFILES = 10;
 const HIST_CAP = 400;
 
