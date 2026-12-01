@@ -319,7 +319,7 @@ const BADGES = [
 
 /* ===================================================================== UI: helpers */
 function toast(t) { const el = document.createElement("div"); el.className = "toast"; el.textContent = t; document.body.appendChild(el); setTimeout(() => el.remove(), 2600); }
-function show(id) { ["who", "app", "player"].forEach(x => { $("#" + x).hidden = x !== id; }); }
+function show(id) { ["who", "app", "player", "gplayer"].forEach(x => { $("#" + x).hidden = x !== id; }); }
 function avatar(p, cls = "") { return `<span class="av ${cls}" style="background:${esc(p.color)}22;border:2px solid ${esc(p.color)}">${esc(p.emoji)}</span>`; }
 function thumb(id) { return POSTER(EX[id].clip); }
 function imgTag(id, alt = "") { return `<img src="${thumb(id)}" alt="${esc(alt)}" loading="lazy" onerror="this.style.visibility='hidden'">`; }
@@ -365,14 +365,14 @@ let VIEW = "home";
 function go(v) { VIEW = v; renderView(); window.scrollTo(0, 0); }
 function renderView() {
   if (!ME) return renderWho();
-  const tabs = [["home", "בית"], ["lib", "תרגילים"], ["prog", "התקדמות"], ["set", "הגדרות"]];
+  const tabs = [["home", "בית"], ["guided", "מודרך"], ["lib", "תרגילים"], ["prog", "התקדמות"], ["set", "הגדרות"]];
   $("#app").innerHTML = `<div class="wrap"><div class="top">
       <button class="me" id="meBtn" title="החלפת מתאמן">${avatar(ME)}<b>${esc(ME.name)}</b><span class="faint">⇄</span></button>
       <nav class="tabs">${tabs.map(([k, n]) => `<button data-v="${k}" aria-current="${k === VIEW}">${n}</button>`).join("")}</nav>
       <span class="grow"></span><button class="btn ghost sm" id="fsBtn2">⛶</button></div><div id="view"></div></div>`;
   $("#meBtn").onclick = renderWho; $("#fsBtn2").onclick = fullscreen;
   $$(".tabs [data-v]").forEach(b => b.onclick = () => go(b.dataset.v));
-  ({ home: viewHome, lib: viewLib, prog: viewProg, set: viewSet, done: viewDone }[VIEW] || viewHome)();
+  ({ home: viewHome, guided: viewGuided, lib: viewLib, prog: viewProg, set: viewSet, done: viewDone }[VIEW] || viewHome)();
 }
 
 /* ------------------------------------------------------------------ home */
@@ -406,8 +406,10 @@ function viewHome() {
         <ol>${ranks.map((r, i) => `<li><span>${["🥇", "🥈", "🥉"][i] || (i + 1) + "."}</span>${avatar(r.p)}<b>${esc(r.p.name)}</b><span class="pts">${r.s.pts}</span></li>`).join("")}</ol>
         <p class="faint" style="font-size:.8rem;margin-top:.5rem">10 נקודות לאימון, נקודה לכל דקה, ובונוס על רצף של 3 ימים ומעלה.</p></section>
     </aside></div>
+  ${gHomeCard(p)}
   ${Voice.supported() && Voice.hasHe === false ? `<p class="card" style="margin-top:1rem;border-color:var(--amber)">⚠️ במכשיר הזה לא נמצא קול עברי להקראה. הספירה תוצג על המסך עם צפצופים. אפשר לבדוק בהגדרות.</p>` : ""}`;
   $("#startBtn").onclick = () => Player.start(buildPlan(ME, todayDay(ME), ME.set.len));
+  const gq = $("#gQuick"); if (gq) gq.onclick = () => GPlayer.start(G_SESS.find(s => s.id === gq.dataset.gs)); const gl = $("#gList"); if (gl) gl.onclick = () => go("guided");
   $$("[data-len]").forEach(b => b.onclick = () => { ME.set.len = +b.dataset.len; Store.save(); viewHome(); $(`[data-len="${b.dataset.len}"]`).focus(); });
   $$("[data-day]").forEach(b => b.onclick = () => { ME.set.day = b.dataset.day; Store.save(); viewHome(); $(`[data-day="${b.dataset.day}"]`).focus(); });
   const y = $("#lvYes"); if (y) { y.onclick = () => { ME.set.level += sug === "up" ? 1 : -1; ME.easy = ME.hard = 0; Store.save(); toast("הרמה עודכנה ל" + LV[ME.set.level].name); viewHome(); }; $("#lvNo").onclick = () => { ME.easy = ME.hard = 0; Store.save(); viewHome(); }; }
@@ -456,7 +458,7 @@ function viewProg() {
       <div class="stat"><b>${s.best}</b><span>רצף שיא</span></div><div class="stat"><b>${LV[ME.set.level].name}</b><span>רמה</span></div></div></section><br>
     <section class="card"><h3>ארבעת השבועות האחרונים</h3><br><div class="cal" style="grid-template-columns:repeat(14,1fr)">${cal}</div></section><br>
     <section class="card"><h3>הישגים</h3><br><div class="badges">${BADGES.map(b => `<div class="badge ${b.f(s) ? "got" : ""}"><span class="e">${b.e}</span><b>${b.n}</b><small>${b.d}</small></div>`).join("")}</div></section><br>
-    <section class="card"><h3>אימונים אחרונים</h3><br>${ME.hist.slice(-10).reverse().map(h => `<div class="row" style="padding:.35rem 0;border-bottom:1px solid var(--line)"><b>${h.d.split("-").reverse().join(".")}</b><span>${DAYS[h.day] ? DAYS[h.day].emoji + " " + DAYS[h.day].name : ""}</span><span class="muted">${fmt(h.sec)} דק' · ${h.reps} חזרות${h.partial ? " · חלקי" : ""}</span><span class="faint">${h.rate === "easy" ? "קל" : h.rate === "hard" ? "קשה" : h.rate === "ok" ? "בדיוק" : ""}</span></div>`).join("") || '<p class="muted">עוד אין אימונים. הבוקר זה מתחיל.</p>'}</section>`;
+    <section class="card"><h3>אימונים אחרונים</h3><br>${ME.hist.slice(-10).reverse().map(h => `<div class="row" style="padding:.35rem 0;border-bottom:1px solid var(--line)"><b>${h.d.split("-").reverse().join(".")}</b><span>${DAYS[h.day] ? DAYS[h.day].emoji + " " + DAYS[h.day].name : h.g ? "🎬 " + esc(h.gname) : ""}</span><span class="muted">${fmt(h.sec)} דק' · ${h.reps} חזרות${h.partial ? " · חלקי" : ""}</span><span class="faint">${h.rate === "easy" ? "קל" : h.rate === "hard" ? "קשה" : h.rate === "ok" ? "בדיוק" : ""}</span></div>`).join("") || '<p class="muted">עוד אין אימונים. הבוקר זה מתחיל.</p>'}</section>`;
 }
 
 /* ------------------------------------------------------------------ settings */
@@ -695,11 +697,11 @@ function viewDone() {
   if (!DONE) return viewHome();
   const r = DONE.rec, s = stats(ME);
   $("#view").innerHTML = `<div class="done-hero"><div class="hero-t">${r.partial ? "כמעט! 💪" : "סיימנו! 🎉"}</div>
-    <h2>${esc(ME.name)}, ${fmt(r.sec)} דקות · ${r.reps} חזרות${s.cur > 1 ? " · 🔥 " + s.cur + " ימים ברצף" : ""}</h2>
+    <h2>${esc(ME.name)}, ${fmt(r.sec)} דקות${r.g ? " · " + esc(r.gname) : " · " + r.reps + " חזרות"}${s.cur > 1 ? " · 🔥 " + s.cur + " ימים ברצף" : ""}</h2>
     ${DONE.fresh.length ? `<br><div class="badges" style="display:flex;flex-wrap:wrap;justify-content:center;gap:1rem">${DONE.fresh.map(b => `<div class="badge got"><span class="e">${b.e}</span><b>הישג חדש: ${b.n}</b><small>${b.d}</small></div>`).join("")}</div>` : ""}
     <br><h3>איך היה?</h3>
     <div class="rate"><button class="btn big" data-rate="easy">😎 קל מדי</button><button class="btn big go" data-rate="ok">👌 בדיוק</button><button class="btn big" data-rate="hard">🥵 קשה מדי</button></div>
-    <h3>תרגיל שלא מתאים לך? (יוצא מהאימונים הבאים)</h3><br>
+    ${r.main.length ? `<h3>תרגיל שלא מתאים לך? (יוצא מהאימונים הבאים)</h3><br>` : ""}
     <div class="chips" style="justify-content:center">${r.main.map(id => `<button class="chip" data-nope="${id}" aria-pressed="${ME.hide.includes(id)}">${esc(EX[id].he)}</button>`).join("")}</div><br><br>
     <button class="btn" id="doneHome">לדף הבית</button></div>`;
   $$("[data-rate]").forEach(b => b.onclick = () => {
@@ -713,7 +715,7 @@ function viewDone() {
 
 /* ===================================================================== REMOTE / KEYBOARD
    LG remotes send arrows, Enter, and Back (keyCode 461). Arrow keys move focus spatially. */
-function layer() { if ($("#modal")) return $("#modal"); if (Player.active) return $("#pPaused").hidden ? $("#player") : $("#pPaused"); return $("#who").hidden ? $("#app") : $("#who"); }
+function layer() { if ($("#modal")) return $("#modal"); if (GPlayer.active) return $("#gPaused").hidden ? $("#gplayer") : $("#gPaused"); if (Player.active) return $("#pPaused").hidden ? $("#player") : $("#pPaused"); return $("#who").hidden ? $("#app") : $("#who"); }
 function focusables(root) { return $$('button:not([disabled]),a[href],input,select,[tabindex="0"]', root).filter(el => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== "hidden"; }); }
 function moveFocus(key) {
   const els = focusables(layer()); if (!els.length) return;
@@ -730,6 +732,7 @@ function moveFocus(key) {
 }
 function back() {
   if ($("#modal")) return closeModal();
+  if (GPlayer.active) { if (!GPlayer.paused) GPlayer.pause(); else GPlayer.exit(); return; }
   if (Player.active) { if (!Player.paused) Player.pause(); else Player.exit(); return; }
   if (!$("#app").hidden) { if (VIEW !== "home") return go("home"); return renderWho(); }
 }
@@ -738,6 +741,7 @@ document.addEventListener("keydown", e => {
   // older webOS / set-top browsers report "Left"/"Unidentified" in e.key: fall back to keyCode
   const k = ({ 37: "ArrowLeft", 38: "ArrowUp", 39: "ArrowRight", 40: "ArrowDown" })[code] || ({ Left: "ArrowLeft", Up: "ArrowUp", Right: "ArrowRight", Down: "ArrowDown", Esc: "Escape" })[e.key] || e.key || "";
   if (code === 461 || k === "GoBack" || k === "BrowserBack" || k === "Escape" || (k === "Backspace" && !/INPUT|TEXTAREA/.test(tag))) { e.preventDefault(); back(); return; }
+  if (GPlayer.active && (k === "MediaPlayPause" || code === 415 || code === 19 || code === 179 || (k === " " && tag !== "BUTTON"))) { e.preventDefault(); GPlayer.togglePause(); return; }
   if (Player.active && (k === "MediaPlayPause" || code === 415 || code === 19 || code === 179 || (k === " " && tag !== "BUTTON"))) { e.preventDefault(); Player.togglePause(); return; }
   if (k.startsWith("Arrow")) {
     if (tag === "INPUT" && (k === "ArrowLeft" || k === "ArrowRight")) return;
@@ -745,11 +749,11 @@ document.addEventListener("keydown", e => {
   }
 });
 document.addEventListener("pointerdown", () => document.body.classList.remove("kbd"));
-document.addEventListener("visibilitychange", () => { if (document.hidden && Player.active && !Player.paused) Player.pause(); });
+document.addEventListener("visibilitychange", () => { if (document.hidden && Player.active && !Player.paused) Player.pause(); if (document.hidden && GPlayer.active && !GPlayer.paused) GPlayer.pause(); });
 
 /* ===================================================================== BOOT */
 function boot() {
-  Store.load(); Vid.init();
+  Store.load(); Vid.init(); gInit();
   $("#pPause").onclick = () => Player.togglePause();
   $("#pSkip").onclick = () => Player.skip();
   $("#pMusic").onclick = () => Player.toggleMusic();

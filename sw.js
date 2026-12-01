@@ -1,8 +1,8 @@
 // Offline cache for the chair workout app. Bump VERSION on every release.
 // App files: network first (updates arrive at once), cache as offline fallback.
 // ChairSensei posters: cache first. Exercise video clips are never cached (range requests, size).
-const VERSION = "chair-fit-v5";
-const CORE = ["./", "index.html", "app.css?v=5", "ex.js?v=5", "app.js?v=5", "manifest.webmanifest",
+const VERSION = "chair-fit-v6";
+const CORE = ["./", "index.html", "app.css?v=6", "ex.js?v=6", "guided-data.js?v=6", "guided.js?v=6", "app.js?v=6", "manifest.webmanifest",
   "icons/icon-180.png", "icons/icon-192.png", "icons/icon-512.png"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(VERSION).then(c => c.addAll(CORE)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim())); });

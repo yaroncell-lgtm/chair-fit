@@ -200,3 +200,20 @@ ol.how{margin:.6rem 0;padding-inline-start:1.3rem} ol.how li{margin-bottom:.35re
   .tabs button{padding:.5em .8em;font-size:.95rem}
   .top .me b{max-width:9rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 }
+
+/* ------------------------------------------------------------------ guided sessions (v6) */
+#gplayer{position:fixed;inset:0;z-index:30;background:var(--ink);display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;overflow:hidden}
+#gplayer .p-top{display:flex;align-items:center;gap:1rem;padding:.7rem 1.2rem}
+#gplayer .p-top .grow{flex:1}
+.g-stage{position:relative;margin:.2rem 1.2rem .6rem;border-radius:24px;overflow:hidden;background:#000}
+.g-stage video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.g-rest{position:absolute;inset:0;z-index:3;display:grid;place-items:center;background:radial-gradient(circle at 50% 40%,var(--ink3),var(--ink));text-align:center}
+.g-rest h2{font-size:clamp(2rem,4vw,3.4rem);margin:.4rem 0}
+.g-rest .kicker{color:var(--amber);font-weight:800;letter-spacing:.02em}
+.g-rest b{display:block;font-size:clamp(4rem,10vw,8rem);color:var(--amber);margin-top:.6rem}
+.g-sec{position:absolute;top:1rem;inset-inline-end:1rem;z-index:2;min-width:3.2rem;text-align:center;padding:.2em .6em;border-radius:99px;background:rgba(11,16,18,.8);font-size:1.4rem;font-weight:800}
+.g-prog{position:absolute;inset-inline:0;bottom:0;height:.35rem;z-index:2;background:rgba(255,255,255,.08)}
+.g-prog i{display:block;height:100%;width:0;background:var(--volt)}
+.g-foot{padding:0 1.4rem .5rem;color:var(--mist2)}
+.gsess button{min-height:7rem;gap:.25rem} .gsess button.gdone{border-color:var(--volt)}
+@media (max-width:760px){ #gplayer .p-top{gap:.5rem;padding:.5rem .8rem} #gplayer .p-top .lbl,#gStep{display:none} .g-stage{margin:.2rem .6rem .5rem} }

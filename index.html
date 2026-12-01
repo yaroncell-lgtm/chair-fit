@@ -14,7 +14,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700;800&family=Rubik:wght@500;700;800;900&display=swap">
-<link rel="stylesheet" href="app.css?v=5">
+<link rel="stylesheet" href="app.css?v=6">
 </head>
 <body>
 <main id="who" hidden></main>
@@ -57,7 +57,37 @@
   </div></div>
 </section>
 
-<script src="ex.js?v=5"></script>
-<script src="app.js?v=5"></script>
+<section id="gplayer" hidden aria-label="אימון מודרך">
+  <div class="p-top">
+    <span class="phase" id="gTitle"></span><span class="muted" id="gStep"></span>
+    <span class="grow"></span><span class="num" id="gTotal"></span>
+    <button class="btn sm" id="gMusic">🎵<span class="lbl"> מוזיקה</span></button>
+    <button class="btn sm" id="gPause" aria-label="השהיה">⏸<span class="lbl"> השהיה</span></button>
+    <button class="btn sm" id="gSkip" aria-label="דילוג">⏭<span class="lbl"> דילוג</span></button>
+  </div>
+  <div class="g-stage" id="gStage">
+    <video id="gV" playsinline preload="auto"></video>
+    <video id="gV2" playsinline preload="auto" hidden></video>
+    <div class="g-rest" id="gRest" hidden><div>
+      <span class="kicker">מנוחה · הבא בתור</span>
+      <h2 id="gRestNext"></h2><p class="muted" id="gRestTags"></p>
+      <b class="num" id="gRestSec"></b>
+    </div></div>
+    <span class="g-sec num" id="gSec"></span>
+    <div class="g-prog"><i id="gProg"></i></div>
+  </div>
+  <div class="g-foot"><span id="gNext"></span></div>
+  <div class="p-bar" id="gBar"></div>
+  <div class="paused-ov" id="gPaused" hidden><div>
+    <h2>הפסקה</h2>
+    <button class="btn go big" id="gResume">▶ ממשיכים</button>
+    <div class="row"><button class="btn" id="gSkip2">⏭ לתרגיל הבא</button><button class="btn" id="gExit">⏹ סיום האימון</button></div>
+  </div></div>
+</section>
+
+<script src="ex.js?v=6"></script>
+<script src="guided-data.js?v=6"></script>
+<script src="guided.js?v=6"></script>
+<script src="app.js?v=6"></script>
 </body>
 </html>
