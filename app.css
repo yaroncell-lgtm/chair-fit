@@ -217,3 +217,16 @@ ol.how{margin:.6rem 0;padding-inline-start:1.3rem} ol.how li{margin-bottom:.35re
 .g-foot{padding:0 1.4rem .5rem;color:var(--mist2)}
 .gsess button{min-height:7rem;gap:.25rem} .gsess button.gdone{border-color:var(--volt)}
 @media (max-width:760px){ #gplayer .p-top{gap:.5rem;padding:.5rem .8rem} #gplayer .p-top .lbl,#gStep{display:none} .g-stage{margin:.2rem .6rem .5rem} }
+/* family sharing */
+.who-foot{justify-content:center;margin-top:1.6rem;gap:.8rem}
+.fam-chip{max-width:100%;white-space:normal;text-align:center}
+.fam-chip [data-st="offline"],.fam-chip [data-st="error"],p[data-sync-label][data-st="offline"],p[data-sync-label][data-st="error"]{color:var(--amber)}
+.fam-code{font-size:3rem;font-weight:900;letter-spacing:.08em;text-align:center;color:var(--volt);margin:.8rem 0;font-family:var(--f-display)}
+.fam-link{word-break:break-all;color:var(--mist2)}
+.fam-err{min-height:1.4em;color:var(--amber);margin-top:.6rem}
+#famIn{font-size:1.6rem;letter-spacing:.06em;text-align:center;width:100%;max-width:20rem}
+.modal h2+p.muted{margin:.5rem 0 1rem}
+.sep{border:0;border-top:1px solid var(--line);margin:1.2rem 0}
+
+/* workout demos from the guided clips: dark letterbox around the cropped avatar, poster hidden */
+#pStage.gcrop{background:#0b1012} #pStage.gcrop #pPoster{visibility:hidden!important} #pStage.gcrop .fallback{color:#3a4448}

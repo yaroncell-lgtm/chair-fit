@@ -1,7 +1,7 @@
 "use strict";
 /* Morning chair workout, v5.
    Screens: who (pick a person) -> app (home / library / progress / settings) -> player -> done.
-   Everything personal lives in localStorage under one key, split per profile (max 5). */
+   Everything personal lives in localStorage under one key, split per profile (max 10), mirrored to the family cloud by sync.js. */
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -18,23 +18,37 @@ const COLORS = ["#ff6b3d", "#3da9ff", "#b8f15a", "#ffb547", "#c77dff", "#ff4d8d"
 
 /* ===================================================================== STORE */
 const KEY = "chairfit5";
+const DEF_SET = () => ({ level: 2, len: 10, day: "auto", music: true, style: "house", vol: .75, voice: true, count: true, avoid: [], weekGoal: 5 });
 const Store = {
   d: null,
   load() {
     try { this.d = JSON.parse(localStorage.getItem(KEY)); } catch (e) { this.d = null; }
     if (!this.d || !Array.isArray(this.d.profiles)) this.d = { v: 5, profiles: [], last: null };
+    this.d.profiles.forEach(p => this.fix(p));
   },
-  save() { try { localStorage.setItem(KEY, JSON.stringify(this.d)); } catch (e) { } },
+  saveLocal() { try { localStorage.setItem(KEY, JSON.stringify(this.d)); } catch (e) { } },
+  /* every change goes through here: kept on the device, then queued for the family cloud (sync.js) */
+  save() { Sync.touch(); this.saveLocal(); Sync.schedule(); },
   get(id) { return this.d.profiles.find(p => p.id === id) || null; },
+  /* fills anything missing (older versions, or empty lists the cloud drops) */
+  fix(p) {
+    const d = DEF_SET(); p.set = Object.assign(d, p.set || {});
+    if (!Array.isArray(p.set.avoid)) p.set.avoid = [];
+    ["fav", "hide", "hist"].forEach(k => { if (!Array.isArray(p[k])) p[k] = p[k] && typeof p[k] === "object" ? Object.keys(p[k]).map(i => p[k][i]) : []; });
+    p.hist.forEach(x => this.fixRec(x));
+    if (!p.next) p.next = "A"; p.easy = p.easy || 0; p.hard = p.hard || 0; if (!p.seen || typeof p.seen !== "object") p.seen = {};
+    if (!p.emoji) p.emoji = EMOJIS[0]; if (!p.color) p.color = COLORS[0]; if (!p.name) p.name = "?";
+    return p;
+  },
+  fixRec(x) { if (!Array.isArray(x.main)) x.main = []; x.reps = x.reps || 0; x.sec = x.sec || 0; return x; },
   add(name, emoji, color) {
     const p = {
       id: "p" + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36), name, emoji, color, created: Date.now(),
-      set: { level: 2, len: 10, day: "auto", music: true, style: "house", vol: .75, voice: true, count: true, avoid: [], weekGoal: 5 },
-      fav: [], hide: [], hist: [], next: "A", easy: 0, hard: 0, seen: {}
+      set: DEF_SET(), fav: [], hide: [], hist: [], next: "A", easy: 0, hard: 0, seen: {}
     };
     this.d.profiles.push(p); this.save(); return p;
   },
-  remove(id) { this.d.profiles = this.d.profiles.filter(p => p.id !== id); if (this.d.last === id) this.d.last = null; this.save(); }
+  remove(id) { this.d.profiles = this.d.profiles.filter(p => p.id !== id); if (this.d.last === id) this.d.last = null; Sync.forget(id); this.save(); }
 };
 let ME = null;
 
@@ -332,11 +346,11 @@ function renderWho() {
   const ps = Store.d.profiles;
   $("#who").innerHTML = `<h1>מי מתאמן הבוקר?</h1>
     <div class="who-grid">${ps.map(p => { const s = stats(p); return `<button class="who-card" data-p="${p.id}">${avatar(p)}<b>${esc(p.name)}</b><small>${s.cur ? "🔥 " + (s.cur === 1 ? "יום ראשון ברצף" : s.cur + " ימים ברצף") : s.n ? s.n + " אימונים" : "עוד לא התחיל"}</small></button>`; }).join("")}
-    ${ps.length < 5 ? `<button class="who-card add" id="addP"><span class="av">＋</span><b>מתאמן חדש</b><small>עד 5 משתמשים</small></button>` : ""}</div>
-    <button class="btn ghost sm" id="fsBtn">⛶ מסך מלא</button>`;
+    ${ps.length < MAX_PROFILES ? `<button class="who-card add" id="addP"><span class="av">＋</span><b>מתאמן חדש</b><small>עד ${MAX_PROFILES} משתמשים</small></button>` : ""}</div>
+    <div class="row who-foot">${famChip()}<button class="btn ghost sm" id="fsBtn">⛶ מסך מלא</button></div>`;
   $$("#who [data-p]").forEach(b => b.onclick = () => { AudioEng.unlock(); enter(b.dataset.p); });
   const add = $("#addP"); if (add) add.onclick = () => editProfile(null);
-  $("#fsBtn").onclick = fullscreen;
+  $("#fsBtn").onclick = fullscreen; bindFam();
   const lastBtn = Store.d.last && $(`#who [data-p="${Store.d.last}"]`);
   (lastBtn || $("#who .who-card")).focus({ preventScroll: true });
 }
@@ -353,6 +367,7 @@ function editProfile(p) {
   $("#pfSave").onclick = () => {
     const name = $("#pfName").value.trim(); if (!name) { $("#pfName").focus(); return; }
     if (p) { p.name = name; p.emoji = emoji; p.color = color; Store.save(); closeModal(); renderView(); }
+    else if (Store.d.profiles.length >= MAX_PROFILES) { toast("הגעתם למקסימום של " + MAX_PROFILES + " משתמשים"); closeModal(); renderWho(); }
     else { const np = Store.add(name, emoji, color); closeModal(); enter(np.id); }
   };
   setTimeout(() => $("#pfName").focus(), 50);
@@ -476,9 +491,10 @@ function viewSet() {
     <div class="row">${avatar(ME)}<h2 style="flex:1">${esc(ME.name)}</h2><button class="btn sm" id="editP">✎ עריכה</button></div><br>
     <div class="field"><span class="lbl">תרגילים שהוצאו (${ME.hide.length})</span><div class="chips">${ME.hide.map(id => `<button class="chip" data-unhide="${id}">↩ ${esc(EX[id].he)}</button>`).join("") || '<span class="faint">אין</span>'}</div></div>
     <div class="field"><span class="lbl">מועדפים (${ME.fav.length})</span><div class="chips">${ME.fav.map(id => `<span class="chip">★ ${esc(EX[id].he)}</span>`).join("") || '<span class="faint">אין</span>'}</div></div>
+    ${Sync.enabled() ? `<div class="field"><span class="lbl">שיתוף משפחתי</span><div class="row">${famChip()}</div></div>` : ""}
     <div class="field"><button class="btn sm" id="fsBtn3">⛶ מסך מלא</button></div>
     <div class="field"><button class="btn sm" id="delP" style="color:var(--burn)">מחיקת הפרופיל</button></div>
-    <p class="faint" style="font-size:.8rem">ההדגמות המאוירות נטענות ישירות מ-chairsensei.com ודורשות חיבור לאינטרנט. הנתונים האישיים נשמרים רק במכשיר הזה.</p>
+    <p class="faint" style="font-size:.8rem">ההדגמות המאוירות נטענות ישירות מ-chairsensei.com ודורשות חיבור לאינטרנט. ${Sync.code() ? "הנתונים נשמרים במכשיר ומסונכרנים עם כל המכשירים של המשפחה." : "הנתונים האישיים נשמרים רק במכשיר הזה."}</p>
   </section></div>`;
   const re = () => { Store.save(); applyProfileAudio(); viewSet(); };
   $$("[data-lvl]").forEach(b => b.onclick = () => { st.level = +b.dataset.lvl; ME.easy = ME.hard = 0; re(); });
@@ -490,45 +506,143 @@ function viewSet() {
   $("#vol").oninput = e => { st.vol = +e.target.value; Music.setVol(st.vol); Store.save(); };
   $("#mTest").onclick = () => { AudioEng.unlock(); if (Music.playing) { Music.stop(); return; } Music.on = true; Music.energy = "work"; Music.start(); setTimeout(() => { if (!Player.active) Music.stop(); Music.on = st.music; }, 8000); };
   $("#vTest").onclick = () => { AudioEng.unlock(); Voice.on = true; Voice.say("בדיקה. אחת, שתיים, שלוש. יאללה, מתחילים!"); Voice.on = st.voice; };
-  $("#editP").onclick = () => editProfile(ME); $("#fsBtn3").onclick = fullscreen;
+  $("#editP").onclick = () => editProfile(ME); $("#fsBtn3").onclick = fullscreen; bindFam();
   $("#delP").onclick = e => { if (e.target.dataset.sure) { Store.remove(ME.id); renderWho(); } else { e.target.dataset.sure = 1; e.target.textContent = "בטוח? כל ההיסטוריה תימחק. לחיצה נוספת למחיקה"; } };
+}
+
+/* ------------------------------------------------------------------ family sharing (sync.js) */
+function famChip() {
+  if (!Sync.enabled()) return "";
+  return Sync.code()
+    ? `<button class="btn sm fam-chip" data-fam>☁️ משפחה ${Sync.pretty()} · <span data-sync-label data-st="${Sync.st}">${esc(Sync.label())}</span></button>`
+    : `<button class="btn sm fam-chip" data-fam>👪 שיתוף עם המשפחה</button>`;
+}
+function bindFam() { $$("[data-fam]").forEach(b => b.onclick = () => famModal()); }
+function famModal(prefill) {
+  if (Sync.code()) {
+    openModal(`<h2>☁️ המשפחה מחוברת</h2>
+      <p class="muted">כל מכשיר עם הקוד הזה רואה את כל המתאמנים, ההישגים והליגה השבועית.</p>
+      <div class="fam-code num" dir="ltr">${Sync.pretty()}</div>
+      <p class="faint" style="font-size:.85rem">במכשיר חדש: נכנסים לאתר, בוחרים "שיתוף עם המשפחה" ומקלידים את הקוד. לטלפון אפשר פשוט לשלוח את הקישור:<br><span dir="ltr" class="fam-link">${esc(Sync.link())}</span></p>
+      <p data-sync-label data-st="${Sync.st}">${esc(Sync.label())}</p>
+      <div class="row"><button class="btn go" id="famNow">⟳ סנכרון עכשיו</button>${navigator.share ? '<button class="btn" id="famShare">שליחת הקישור</button>' : ""}<button class="btn ghost" data-close>סגירה</button></div><br>
+      <button class="btn ghost sm" id="famLeave">ניתוק המכשיר הזה מהמשפחה</button>`);
+    $("#famNow").onclick = () => Sync.run();
+    const sh = $("#famShare"); if (sh) sh.onclick = () => navigator.share({ title: "כושר בוקר מהכיסא", text: "קוד המשפחה שלנו: " + Sync.pretty(), url: Sync.link() }).catch(() => { });
+    $("#famLeave").onclick = e => {
+      if (!e.target.dataset.sure) { e.target.dataset.sure = 1; e.target.textContent = "בטוח? המכשיר יפסיק להתעדכן (הנתונים בענן נשארים). לחיצה נוספת לניתוק"; return; }
+      Sync.leave(); closeModal(); toast("המכשיר נותק מהמשפחה"); refreshAfterSync();
+    };
+    setTimeout(() => $("#famNow").focus(), 50);
+    return;
+  }
+  openModal(`<h2>👪 שיתוף עם המשפחה</h2>
+    <p class="muted">קוד משפחה אחד מחבר את כל המכשירים, בכל בית: כולם רואים את כל המתאמנים, ההישגים והליגה. בלי משתמש ובלי סיסמה. המתאמנים שכבר נמצאים במכשיר הזה עוברים איתכם.</p>
+    <div class="field"><label for="famIn">יש לכם כבר קוד? מקלידים אותו כאן</label>
+      <input class="input num" id="famIn" inputmode="numeric" autocomplete="off" maxlength="13" dir="ltr" placeholder="12345-67890" value="${esc(prefill ? Sync.pretty(Sync.clean(prefill)) : "")}"></div>
+    <div class="row"><button class="btn go" id="famJoin">הצטרפות</button><button class="btn ghost" data-close>ביטול</button></div>
+    <p class="fam-err" id="famErr" role="alert"></p>
+    <hr class="sep"><p class="muted">זה המכשיר הראשון במשפחה?</p>
+    <button class="btn" id="famNew">✨ יצירת קוד משפחה חדש</button>`);
+  const err = t => { $("#famErr").textContent = t; }, busy = on => $$("#famJoin,#famNew").forEach(b => { b.disabled = on; });
+  $("#famJoin").onclick = () => {
+    busy(true); err("מתחבר…");
+    Sync.join($("#famIn").value).then(merged => {
+      closeModal(); toast(merged.length ? "מחובר! אוחדו פרופילים עם אותו שם: " + merged.join(", ") : "מחובר למשפחה!"); refreshAfterSync(); famModal();
+    }).catch(e => { busy(false); err(e.message === "format" ? "הקוד הוא 10 ספרות" : e.message === "notfound" ? "לא מצאנו משפחה עם הקוד הזה. כדאי לבדוק את הספרות" : "אין חיבור לשרת כרגע. כדאי לבדוק את האינטרנט ולנסות שוב"); });
+  };
+  $("#famNew").onclick = () => {
+    busy(true); err("יוצר קוד…");
+    Sync.create().then(() => { closeModal(); refreshAfterSync(); famModal(); })
+      .catch(() => { busy(false); err("אין חיבור לשרת כרגע. כדאי לבדוק את האינטרנט ולנסות שוב"); });
+  };
+  setTimeout(() => $(prefill ? "#famJoin" : "#famIn").focus(), 50);
+}
+/* redraw after a pull changed data, without disturbing a workout or an open dialog */
+function refreshAfterSync() {
+  if ((typeof Player !== "undefined" && Player.active) || (typeof GPlayer !== "undefined" && GPlayer.active) || $("#modal")) return;
+  if (ME && !Store.get(ME.id)) { ME = null; return renderWho(); }
+  if (!$("#who").hidden) return renderWho();
+  if (ME && ["home", "prog", "set"].includes(VIEW)) {
+    const a = document.activeElement, key = a && (a.id ? "#" + a.id : a.dataset && a.dataset.v ? `[data-v="${a.dataset.v}"]` : null);
+    renderView(); const b = key && $(key); if (b) b.focus({ preventScroll: true });
+  }
 }
 
 /* ------------------------------------------------------------------ modal */
 function openModal(html) { closeModal(); const m = document.createElement("div"); m.className = "modal"; m.id = "modal"; m.innerHTML = `<div class="box" role="dialog" aria-modal="true">${html}</div>`; m.onclick = e => { if (e.target === m || e.target.closest("[data-close]")) closeModal(); }; document.body.appendChild(m); }
 function closeModal() { const m = $("#modal"); if (m) { $$("video", m).forEach(v => { try { v.pause(); v.removeAttribute("src"); v.load(); } catch (e) { } }); m.remove(); } }
 
-/* ===================================================================== VIDEO */
+/* ===================================================================== VIDEO
+   Workout demos come from the narrated guided clips (the 3D avatar with the working muscles lit up).
+   Each 60s clip ends with ~10-20s of the avatar alone on screen doing the move; we loop only that stretch,
+   muted, and crop away the clip's own countdown badge (top left) and caption bar (bottom): x 12-88%, y 1-77%.
+   No mapped clip, or it fails to load -> the ChairSensei clip, as before. */
+const EX_G = { march: "belly-fat-02", shoulderRolls: "independent-03", catCow: "independent-06", hipCircles: "posture-04", armCircles: "independent-08", fastMarch: "stronger-legs-22", jacks: "heart-02", punch: "posture-09", uppercut: "men-strength-12", toeTaps: "stronger-legs-01", kneeDrive: "men-strength-21", twist: "independent-22", sideBend: "posture-14", bicycle: "men-strength-28", deadBug: "men-strength-27", obliqueReach: "independent-29", kneeLift: "morning-joints-11", legHold: "independent-20", press: "morning-joints-26", lateral: "posture-08", curl: "independent-15", triceps: "men-strength-05", row: "core-04", reverseFly: "independent-16", swimmer: "morning-joints-23", scap: "independent-12", sitStand: "standup-06", squat: "standup-03", kneeExt: "stronger-legs-07", abduct: "morning-joints-18", heelRaise: "standup-01", chestOpen: "independent-04", trapStretch: "independent-07", sideReach: "morning-joints-22", spinalTwist: "posture-03", thoracic: "independent-05", breathe: "evening-sleep-04" };
+const G_CROP = { x: .12, y: .01, w: .76, h: .76 };
+function exMedia(id) {
+  const g = typeof GC !== "undefined" && QS.get("demo") !== "cs" && GC[EX_G[id]];
+  const cs = CLIP(EX[id].clip);
+  if (!g) return { src: cs, alt: "" };
+  const talk = g.narr.filter(w => w[0] < 55), fin = g.narr.find(w => w[0] >= 55);
+  const end = Math.min(56.5, (fin ? fin[0] : 60) - .8);
+  let start = (talk.length ? talk[talk.length - 1][1] : 42) + 2;
+  if (end - start < 5) start = end - 6;
+  return { src: gSrc(g), alt: cs, s: start, e: end };
+}
 const Vid = {
-  els: [], cur: 0,
+  els: [], cur: 0, mir: false,
   init() {
     this.els = [$("#vA"), $("#vB")];
     this.els.forEach(v => {
       v.muted = true; v.setAttribute("muted", ""); v.loop = true; v.playsInline = true; v.setAttribute("playsinline", ""); v.setAttribute("webkit-playsinline", "");
       v.addEventListener("playing", () => { v.dataset.ok = "1"; if (v === this.front()) v.style.opacity = 1; });
-      v.addEventListener("error", () => { v.dataset.ok = ""; v.style.opacity = 0; });
+      v.addEventListener("error", () => {
+        v.dataset.ok = ""; v.style.opacity = 0;
+        if (v.dataset.alt) { const a = v.dataset.alt; v.dataset.alt = ""; v.dataset.s = ""; v.dataset.e = ""; this.fit(v); v.src = a; try { v.load(); } catch (e) { } if (v === this.front()) this.play(v); }
+      });
+      const seg = () => { const s = +v.dataset.s, e = +v.dataset.e; if (!e) return; if (v.currentTime >= e || v.currentTime < s - .5) { try { v.currentTime = s; } catch (er) { } } };
+      v.addEventListener("loadedmetadata", seg); v.addEventListener("timeupdate", seg);
     });
+    window.addEventListener("resize", () => this.els.forEach(v => this.fit(v)));
     $("#pPoster").addEventListener("error", e => { e.target.style.visibility = "hidden"; });
     $("#pPoster").addEventListener("load", e => { e.target.style.visibility = "visible"; });
   },
   front() { return this.els[this.cur]; }, back() { return this.els[1 - this.cur]; },
-  load(v, src) { if (v.dataset.src === src) return; v.dataset.src = src; v.dataset.ok = ""; v.style.opacity = 0; v.src = src; try { v.load(); } catch (e) { } },
-  preload(id) { if (!id) return; const src = CLIP(EX[id].clip); if (this.front().dataset.src === src) return; this.load(this.back(), src); },
+  /* cropped clips: size and place the element so only the 16:9 crop window shows on the stage */
+  fit(v) {
+    const flip = v === this.front() && this.mir ? "scaleX(-1)" : "";
+    const st = $("#pStage");
+    if (v === this.front()) st.classList.toggle("gcrop", !!v.dataset.e);
+    if (!v.dataset.e) { v.style.cssText = "opacity:" + v.style.opacity + ";transform:" + flip; return; }
+    const W = st.clientWidth || 1, H = st.clientHeight || 1, A = 16 / 9;
+    /* fill the width, trimming at most 10% off each side on squarish stages; leftover height stays dark */
+    const cw = Math.max(W, Math.min(H * A, W * 1.25)), ch = cw / A, vw = cw / G_CROP.w, vh = ch / G_CROP.h;
+    const left = (W - cw) / 2 - G_CROP.x * vw, top = (H - ch) * (ch < H ? .5 : .3) - G_CROP.y * vh;
+    const clip = `inset(${G_CROP.y * 100}% ${(1 - G_CROP.x - G_CROP.w) * 100}% ${(1 - G_CROP.y - G_CROP.h) * 100}% ${G_CROP.x * 100}%)`;
+    v.style.cssText = `opacity:${v.style.opacity};inset:auto;left:${left}px;top:${top}px;width:${vw}px;height:${vh}px;object-fit:fill;transform:${flip};-webkit-clip-path:${clip};clip-path:${clip}`;
+  },
+  load(v, m) {
+    if (v.dataset.src === m.src) return;
+    v.dataset.src = m.src; v.dataset.alt = m.alt; v.dataset.s = m.s || ""; v.dataset.e = m.e || ""; v.dataset.ok = ""; v.style.opacity = 0; this.fit(v);
+    v.src = m.src; try { v.load(); } catch (e) { }
+  },
+  preload(id) { if (!id) return; const m = exMedia(id); if (this.front().dataset.src === m.src) return; this.load(this.back(), m); },
   show(id) {
-    const x = EX[id], src = CLIP(x.clip);
+    const x = EX[id], m = exMedia(id);
     $("#pFb").textContent = x.he; const po = $("#pPoster"); if (po.dataset.src !== x.clip) { po.dataset.src = x.clip; po.src = POSTER(x.clip); }
     let f = this.front();
-    if (f.dataset.src !== src) {
-      const b = this.back(); this.load(b, src); this.cur = 1 - this.cur;
+    if (f.dataset.src !== m.src) {
+      const b = this.back(); this.load(b, m); this.cur = 1 - this.cur;
       f.style.opacity = 0; setTimeout(() => { try { f.pause(); } catch (e) { } }, 400); f = b;
     }
     if (f.dataset.ok) f.style.opacity = 1;
-    this.play(f);
+    this.mir = false; this.fit(f); this.play(f);
   },
   play(v) { try { const p = v.play(); if (p && p.catch) p.catch(() => { }); } catch (e) { } },
   pause() { this.els.forEach(v => { try { v.pause(); } catch (e) { } }); },
   resume() { this.play(this.front()); },
-  mirror(on) { this.front().style.transform = on ? "scaleX(-1)" : ""; }
+  mirror(on) { this.mir = on; this.fit(this.front()); }
 };
 
 /* ===================================================================== PLAYER */
@@ -753,14 +867,19 @@ document.addEventListener("visibilitychange", () => { if (document.hidden && Pla
 
 /* ===================================================================== BOOT */
 function boot() {
-  Store.load(); Vid.init(); gInit();
+  Store.load(); Sync.init(); Sync.onChange = refreshAfterSync; Vid.init(); gInit();
   $("#pPause").onclick = () => Player.togglePause();
   $("#pSkip").onclick = () => Player.skip();
   $("#pMusic").onclick = () => Player.toggleMusic();
   $("#pResume").onclick = () => Player.resume();
   $("#pSkip2").onclick = () => Player.skip();
   $("#pExit").onclick = () => Player.exit();
-  if (Store.d.profiles.length === 0) { renderWho(); editProfile(null); } else renderWho();
+  const famQ = Sync.enabled() && Sync.clean(QS.get("family"));
+  if (famQ) { try { history.replaceState(null, "", location.pathname); } catch (e) { } }
+  if (famQ && famQ !== Sync.code()) { renderWho(); famModal(famQ); }
+  else if (Store.d.profiles.length === 0) { renderWho(); if (Sync.enabled() && !Sync.code()) famModal(); else editProfile(null); }
+  else renderWho();
+  Sync.schedule(200);
 }
 boot();
 if ("serviceWorker" in navigator && location.protocol === "https:") window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => { }));
