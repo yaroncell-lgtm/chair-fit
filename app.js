@@ -573,37 +573,76 @@ function refreshAfterSync() {
 function openModal(html) { closeModal(); const m = document.createElement("div"); m.className = "modal"; m.id = "modal"; m.innerHTML = `<div class="box" role="dialog" aria-modal="true">${html}</div>`; m.onclick = e => { if (e.target === m || e.target.closest("[data-close]")) closeModal(); }; document.body.appendChild(m); }
 function closeModal() { const m = $("#modal"); if (m) { $$("video", m).forEach(v => { try { v.pause(); v.removeAttribute("src"); v.load(); } catch (e) { } }); m.remove(); } }
 
-/* ===================================================================== VIDEO */
+/* ===================================================================== VIDEO
+   Workout demos come from the narrated guided clips (the 3D avatar with the working muscles lit up).
+   Each 60s clip ends with ~10-20s of the avatar alone on screen doing the move; we loop only that stretch,
+   muted, and crop away the clip's own countdown badge (top left) and caption bar (bottom): x 12-88%, y 1-77%.
+   No mapped clip, or it fails to load -> the ChairSensei clip, as before. */
+const EX_G = { march: "belly-fat-02", shoulderRolls: "independent-03", catCow: "independent-06", hipCircles: "posture-04", armCircles: "independent-08", fastMarch: "stronger-legs-22", jacks: "heart-02", punch: "posture-09", uppercut: "men-strength-12", toeTaps: "stronger-legs-01", kneeDrive: "men-strength-21", twist: "independent-22", sideBend: "posture-14", bicycle: "men-strength-28", deadBug: "men-strength-27", obliqueReach: "independent-29", kneeLift: "morning-joints-11", legHold: "independent-20", press: "morning-joints-26", lateral: "posture-08", curl: "independent-15", triceps: "men-strength-05", row: "core-04", reverseFly: "independent-16", swimmer: "morning-joints-23", scap: "independent-12", sitStand: "standup-06", squat: "standup-03", kneeExt: "stronger-legs-07", abduct: "morning-joints-18", heelRaise: "standup-01", chestOpen: "independent-04", trapStretch: "independent-07", sideReach: "morning-joints-22", spinalTwist: "posture-03", thoracic: "independent-05", breathe: "evening-sleep-04" };
+const G_CROP = { x: .12, y: .01, w: .76, h: .76 };
+function exMedia(id) {
+  const g = typeof GC !== "undefined" && QS.get("demo") !== "cs" && GC[EX_G[id]];
+  const cs = CLIP(EX[id].clip);
+  if (!g) return { src: cs, alt: "" };
+  const talk = g.narr.filter(w => w[0] < 55), fin = g.narr.find(w => w[0] >= 55);
+  const end = Math.min(56.5, (fin ? fin[0] : 60) - .8);
+  let start = (talk.length ? talk[talk.length - 1][1] : 42) + 2;
+  if (end - start < 5) start = end - 6;
+  return { src: gSrc(g), alt: cs, s: start, e: end };
+}
 const Vid = {
-  els: [], cur: 0,
+  els: [], cur: 0, mir: false,
   init() {
     this.els = [$("#vA"), $("#vB")];
     this.els.forEach(v => {
       v.muted = true; v.setAttribute("muted", ""); v.loop = true; v.playsInline = true; v.setAttribute("playsinline", ""); v.setAttribute("webkit-playsinline", "");
       v.addEventListener("playing", () => { v.dataset.ok = "1"; if (v === this.front()) v.style.opacity = 1; });
-      v.addEventListener("error", () => { v.dataset.ok = ""; v.style.opacity = 0; });
+      v.addEventListener("error", () => {
+        v.dataset.ok = ""; v.style.opacity = 0;
+        if (v.dataset.alt) { const a = v.dataset.alt; v.dataset.alt = ""; v.dataset.s = ""; v.dataset.e = ""; this.fit(v); v.src = a; try { v.load(); } catch (e) { } if (v === this.front()) this.play(v); }
+      });
+      const seg = () => { const s = +v.dataset.s, e = +v.dataset.e; if (!e) return; if (v.currentTime >= e || v.currentTime < s - .5) { try { v.currentTime = s; } catch (er) { } } };
+      v.addEventListener("loadedmetadata", seg); v.addEventListener("timeupdate", seg);
     });
+    window.addEventListener("resize", () => this.els.forEach(v => this.fit(v)));
     $("#pPoster").addEventListener("error", e => { e.target.style.visibility = "hidden"; });
     $("#pPoster").addEventListener("load", e => { e.target.style.visibility = "visible"; });
   },
   front() { return this.els[this.cur]; }, back() { return this.els[1 - this.cur]; },
-  load(v, src) { if (v.dataset.src === src) return; v.dataset.src = src; v.dataset.ok = ""; v.style.opacity = 0; v.src = src; try { v.load(); } catch (e) { } },
-  preload(id) { if (!id) return; const src = CLIP(EX[id].clip); if (this.front().dataset.src === src) return; this.load(this.back(), src); },
+  /* cropped clips: size and place the element so only the 16:9 crop window shows on the stage */
+  fit(v) {
+    const flip = v === this.front() && this.mir ? "scaleX(-1)" : "";
+    const st = $("#pStage");
+    if (v === this.front()) st.classList.toggle("gcrop", !!v.dataset.e);
+    if (!v.dataset.e) { v.style.cssText = "opacity:" + v.style.opacity + ";transform:" + flip; return; }
+    const W = st.clientWidth || 1, H = st.clientHeight || 1, A = 16 / 9;
+    /* fill the width, trimming at most 10% off each side on squarish stages; leftover height stays dark */
+    const cw = Math.max(W, Math.min(H * A, W * 1.25)), ch = cw / A, vw = cw / G_CROP.w, vh = ch / G_CROP.h;
+    const left = (W - cw) / 2 - G_CROP.x * vw, top = (H - ch) * (ch < H ? .5 : .3) - G_CROP.y * vh;
+    const clip = `inset(${G_CROP.y * 100}% ${(1 - G_CROP.x - G_CROP.w) * 100}% ${(1 - G_CROP.y - G_CROP.h) * 100}% ${G_CROP.x * 100}%)`;
+    v.style.cssText = `opacity:${v.style.opacity};inset:auto;left:${left}px;top:${top}px;width:${vw}px;height:${vh}px;object-fit:fill;transform:${flip};-webkit-clip-path:${clip};clip-path:${clip}`;
+  },
+  load(v, m) {
+    if (v.dataset.src === m.src) return;
+    v.dataset.src = m.src; v.dataset.alt = m.alt; v.dataset.s = m.s || ""; v.dataset.e = m.e || ""; v.dataset.ok = ""; v.style.opacity = 0; this.fit(v);
+    v.src = m.src; try { v.load(); } catch (e) { }
+  },
+  preload(id) { if (!id) return; const m = exMedia(id); if (this.front().dataset.src === m.src) return; this.load(this.back(), m); },
   show(id) {
-    const x = EX[id], src = CLIP(x.clip);
+    const x = EX[id], m = exMedia(id);
     $("#pFb").textContent = x.he; const po = $("#pPoster"); if (po.dataset.src !== x.clip) { po.dataset.src = x.clip; po.src = POSTER(x.clip); }
     let f = this.front();
-    if (f.dataset.src !== src) {
-      const b = this.back(); this.load(b, src); this.cur = 1 - this.cur;
+    if (f.dataset.src !== m.src) {
+      const b = this.back(); this.load(b, m); this.cur = 1 - this.cur;
       f.style.opacity = 0; setTimeout(() => { try { f.pause(); } catch (e) { } }, 400); f = b;
     }
     if (f.dataset.ok) f.style.opacity = 1;
-    this.play(f);
+    this.mir = false; this.fit(f); this.play(f);
   },
   play(v) { try { const p = v.play(); if (p && p.catch) p.catch(() => { }); } catch (e) { } },
   pause() { this.els.forEach(v => { try { v.pause(); } catch (e) { } }); },
   resume() { this.play(this.front()); },
-  mirror(on) { this.front().style.transform = on ? "scaleX(-1)" : ""; }
+  mirror(on) { this.mir = on; this.fit(this.front()); }
 };
 
 /* ===================================================================== PLAYER */
