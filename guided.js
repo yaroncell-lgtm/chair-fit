@@ -2,9 +2,12 @@
    GUIDED SESSIONS — narrated 60-second clips played back to back.
    Each clip carries its own Hebrew narration (audio track 1). The app's beat music keeps running underneath and is
    ducked while the narrator speaks (narration windows come from the clip index: G_CLIPS[i].narr = [[start,end],...]).
-   Videos are GitHub Release assets (too big for Pages); a <video> element needs no CORS for playback.
+   Videos live on this site (gclips/, 854x480, Hebrew track only). They used to be GitHub Release assets, but those are
+   served as application/octet-stream "attachment", which iPhone Safari and the LG TV will not play (black screen).
+   One <video> element for the whole session: iOS lets an element play with sound only after a tap started it, and that
+   permission stays with the element, so the next clip is loaded into the same element during the rest.
    ===================================================================== */
-const G_BASE = new URLSearchParams(location.search).get("gbase") || "https://github.com/yaroncell-lgtm/chair-fit/releases/download/clips-v1/"; /* ?gbase= test hook */
+const G_BASE = new URLSearchParams(location.search).get("gbase") || "gclips/"; /* ?gbase= test hook */
 const G_REST = 15;                                         /* seconds between clips */
 const GC = {}; G_CLIPS.forEach(c => GC[c.id] = c);
 const gSrc = c => G_BASE + encodeURIComponent(c.f);
@@ -50,7 +53,7 @@ function gModal(sid) {
 /* ------------------------------------------------------------------ player */
 const GPlayer = {
   active: false, s: null, i: 0, phase: "", restT: 0, paused: false, ducked: false, startedAt: 0, doneClips: 0,
-  el() { return $("#gplayer"); }, v() { return $("#gV"); }, pv() { return $("#gV2"); },
+  el() { return $("#gplayer"); }, v() { return $("#gV"); },
   start(s) {
     AudioEng.unlock();
     this.s = s; this.i = 0; this.paused = false; this.active = true; this.startedAt = Date.now(); this.doneClips = 0; this.ducked = false;
@@ -64,11 +67,11 @@ const GPlayer = {
   play(i, inGesture) {
     this.i = i; this.phase = "clip"; const c = GC[this.s.clips[i]], v = this.v();
     $("#gRest").hidden = true; v.hidden = false;
-    if (v.dataset.src !== c.id) { v.dataset.src = c.id; v.src = gSrc(c); }
-    v.currentTime = 0; v.muted = false; v.volume = 1;
+    if (v.dataset.src !== c.id) { v.dataset.src = c.id; v.src = gSrc(c); try { v.load(); } catch (e) { } }
+    else { try { v.currentTime = 0; } catch (e) { } }
+    v.muted = false; v.volume = 1;
     const p = v.play(); if (p && p.catch) p.catch(() => { v.muted = true; v.play().catch(() => { }); toast("לחיצה על המסך תפעיל את הקול"); });
     Music.setEnergy("work"); this.ducked = null;
-    const n = this.s.clips[i + 1]; if (n) { const pv = this.pv(); if (pv.dataset.src !== n) { pv.dataset.src = n; pv.src = gSrc(GC[n]); pv.preload = "auto"; try { pv.load(); } catch (e) { } } }
     this.render(); void inGesture;
   },
   rest() {
@@ -76,8 +79,8 @@ const GPlayer = {
     Music.duck(false); Music.setEnergy("rest"); this.ducked = false;
     const n = GC[this.s.clips[this.i + 1]];
     $("#gRest").hidden = false; $("#gRestNext").textContent = n.he; $("#gRestTags").textContent = n.tags.filter(t => t !== "מוביליות").slice(0, 3).join(" · ");
-    /* swap the preloaded element in so the next clip starts instantly */
-    const pv = this.pv(); pv.id = "gV"; v.id = "gV2"; v.hidden = true; pv.hidden = true;
+    /* load the next clip into the same element now, so it is ready when the rest ends */
+    v.hidden = true; v.dataset.src = n.id; v.src = gSrc(n); v.preload = "auto"; try { v.load(); } catch (e) { }
     this.render();
   },
   loop() {
@@ -129,7 +132,7 @@ const GPlayer = {
   toggleMusic() { ME.set.music = !ME.set.music; Store.save(); Music.on = ME.set.music; if (Music.on) { AudioEng.unlock(); Music.start(); this.ducked = null; } else Music.stop(); this.render(); },
   close() {
     this.active = false; clearInterval(this.tm); Music.stop(); Music.duck(false);
-    [$("#gV"), $("#gV2")].forEach(v => { try { v.pause(); } catch (e) { } });
+    try { this.v().pause(); } catch (e) { }
     try { if (this.lock) this.lock.release(); } catch (e) { } this.lock = null; this.el().hidden = true;
   },
   exit() { if (this.doneClips >= Math.ceil(this.s.clips.length * .6)) return this.finish(true); this.close(); show("app"); go("guided"); toast("האימון נעצר. ממשיכים בפעם הבאה 💪"); },
